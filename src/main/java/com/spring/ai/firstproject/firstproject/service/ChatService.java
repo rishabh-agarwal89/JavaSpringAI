@@ -19,4 +19,8 @@ public interface ChatService {
     String chatTemplate(String query);
 
     String systemAndPromptTemplate(String query);
+
+    void saveData(List<String> list);
+
+    public String ragChatTemplate(String query);
 }

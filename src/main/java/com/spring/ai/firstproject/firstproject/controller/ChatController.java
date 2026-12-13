@@ -80,4 +80,9 @@ public class ChatController {
     public ResponseEntity<String> systemAndPromptTemplate(@RequestParam(value="q", required = true) String q){
         return ResponseEntity.ok(chatService.systemAndPromptTemplate(q));
     }
+
+    @GetMapping("/ragChatTemplate")
+    public ResponseEntity<String> getRagChatTemplate(@RequestParam(value="q", required = true) String q){
+        return  ResponseEntity.ok(chatService.ragChatTemplate(q));
+    }
 }

@@ -7,25 +7,42 @@ import org.springframework.ai.chat.prompt.ChatOptions;
 import org.springframework.ai.chat.prompt.Prompt;
 import org.springframework.ai.chat.prompt.PromptTemplate;
 import org.springframework.ai.chat.prompt.SystemPromptTemplate;
+import org.springframework.ai.document.Document;
 import org.springframework.ai.openai.OpenAiChatOptions;
+import org.springframework.ai.vectorstore.SearchRequest;
+import org.springframework.ai.vectorstore.VectorStore;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.ParameterizedTypeReference;
+import org.springframework.core.io.Resource;
 import org.springframework.stereotype.Service;
 
+import javax.print.Doc;
 import java.util.List;
 import java.util.Map;
+import java.util.Vector;
+import java.util.stream.Collectors;
 
 @Service
 public class ChatServiceImpl implements ChatService{
 
+    @Value("classpath:/prompts/user-message.st")
+    private Resource userMessage;
+
+    @Value("classpath:/prompts/system-message.st")
+    private Resource systemMessage;
+
     ChatClient chatClient;
+
+    VectorStore vectorStore;
 
     //If we are not using OpenAiChatOptions
 //    public ChatServiceImpl(ChatClient.Builder chatClient){
 //        this.chatClient=chatClient.build();
 //    }
 
-    public ChatServiceImpl(ChatClient chatClient){
+    public ChatServiceImpl(ChatClient chatClient, VectorStore vectorStore){
         this.chatClient= chatClient;
+        this.vectorStore=vectorStore;
     }
 
     @Override
@@ -177,6 +194,7 @@ public class ChatServiceImpl implements ChatService{
 //    }
 
     //chatgpt code
+    //useCase 10: PromptTemplate and SystemTemplate
     public String systemAndPromptTemplate(String query) {
 
         // System Prompt
@@ -221,6 +239,8 @@ public class ChatServiceImpl implements ChatService{
         return response;
     }
 
+
+
 //chatgpt-2 , as previous systemAndPromptTemplate method was returing empty response due to less max token configured.
 //    public String systemAndPromptTemplate(String query) {
 //
@@ -248,4 +268,42 @@ public class ChatServiceImpl implements ChatService{
 //
 //        return output.getText();
 //    }
+
+    //useCase11: Saving data into vector db
+    @Override
+    public void saveData(List<String> list) {
+       List<Document> documentList =list.stream().map(item -> new Document(item))
+               .collect(Collectors.toList());
+       this.vectorStore.add(documentList);
+    }
+
+    //useCase12: Fetching Data from vector db --> rag.
+    @Override
+    public String ragChatTemplate(String query) {
+
+        //load data from vector database
+        SearchRequest searchRequest = SearchRequest.builder()
+                .topK(5)
+                .similarityThreshold(0.5)
+                .query(query)
+                .build();
+        //similar result user query
+        List<Document> documents = this.vectorStore.similaritySearch(searchRequest);
+        List<String> docoumentList = documents.stream()
+                .map(item-> item.getText()).collect(Collectors.toList());
+        //pass in context
+        String contextData = String.join(", ", docoumentList);
+
+        System.out.println("Context Data:"+ contextData);
+
+
+        return this.chatClient
+                .prompt()
+                .system(system ->
+                        system.text(this.systemMessage).param("documents",contextData))
+                .user(user ->
+                        user.text(this.userMessage).param("query", query))
+                .call()
+                .content();
+    }
 }
